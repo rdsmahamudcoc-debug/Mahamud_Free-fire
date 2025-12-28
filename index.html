@@ -1,0 +1,1208 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FF Pro Tournament</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-database-compat.js"></script>
+    <style>
+        body {
+            font-family: 'Hind Siliguri', sans-serif;
+            background-color: #0f172a;
+            color: #f8fafc;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        @keyframes marquee {
+            0% { transform: translateX(100%); }
+            100% { transform: translateX(-100%); }
+        }
+        .animate-marquee {
+            display: inline-block;
+            white-space: nowrap;
+            animation: marquee 20s linear infinite;
+        }
+        .scrollbar-hide::-webkit-scrollbar { display: none; }
+        .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
+        .fade-in { animation: fadeIn 0.5s ease-in; }
+        .zoom-in { animation: zoomIn 0.3s ease-out; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        @keyframes zoomIn { from { transform: scale(0.95); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+        .page { display: none; }
+        .page.active { display: block; }
+        .selection-bg { background-color: rgba(249, 115, 22, 0.3); }
+    </style>
+</head>
+<body>
+    <!-- Navigation Container -->
+    <div id="nav" class="fixed bottom-0 left-0 right-0 bg-slate-900/90 backdrop-blur-xl border-t border-slate-800 flex justify-around py-4 z-50 rounded-t-[32px] shadow-2xl">
+        <button onclick="showPage('home')" class="nav-btn flex flex-col items-center gap-1 group">
+            <span class="text-xl group-active:scale-75 transition-transform">🏠</span>
+            <span class="text-[9px] font-black uppercase text-slate-500 group-hover:text-orange-500 transition-colors">হোম</span>
+        </button>
+        <button onclick="showPage('wallet')" class="nav-btn flex flex-col items-center gap-1 group">
+            <span class="text-xl group-active:scale-75 transition-transform">💰</span>
+            <span class="text-[9px] font-black uppercase text-slate-500 group-hover:text-orange-500 transition-colors">ওয়ালেট</span>
+        </button>
+        <button onclick="showPage('admin')" id="adminNav" style="display: none;" class="nav-btn flex flex-col items-center gap-1 group">
+            <span class="text-xl group-active:scale-75 transition-transform">🛠️</span>
+            <span class="text-[9px] font-black uppercase text-slate-500 group-hover:text-orange-500 transition-colors">অ্যাডমিন</span>
+        </button>
+        <button onclick="showPage('profile')" class="nav-btn flex flex-col items-center gap-1 group">
+            <span class="text-xl group-active:scale-75 transition-transform">👤</span>
+            <span class="text-[9px] font-black uppercase text-slate-500 group-hover:text-orange-500 transition-colors">প্রোফাইল</span>
+        </button>
+    </div>
+
+    <!-- Header Container -->
+    <div id="header"></div>
+
+    <!-- Marquee Container -->
+    <div id="marquee"></div>
+
+    <!-- Main Content Container -->
+    <div id="content" class="min-h-screen bg-[#020617] text-slate-200 pb-20 selection:bg-orange-500/30">
+        <!-- Loading Screen -->
+        <div id="loading" class="fixed inset-0 bg-[#020617] flex items-center justify-center z-50">
+            <div class="text-center">
+                <div class="bg-orange-600 w-16 h-16 rounded-2xl flex items-center justify-center font-black text-white shadow-lg text-2xl mb-4">FF</div>
+                <p class="text-xs text-slate-500 font-black uppercase tracking-widest">লোড হচ্ছে...</p>
+            </div>
+        </div>
+
+        <!-- Pages -->
+        <div id="home" class="page p-4 max-w-md mx-auto fade-in"></div>
+        <div id="match" class="page p-4 max-w-md mx-auto fade-in"></div>
+        <div id="wallet" class="page p-4 max-w-md mx-auto fade-in"></div>
+        <div id="profile" class="page p-4 max-w-md mx-auto fade-in"></div>
+        <div id="login" class="page p-4 max-w-md mx-auto fade-in"></div>
+        <div id="admin" class="page p-4 max-w-md mx-auto fade-in"></div>
+        <div id="contact" class="page p-4 max-w-md mx-auto fade-in"></div>
+    </div>
+
+    <!-- Modal Container -->
+    <div id="modal" class="fixed inset-0 bg-black/50 hidden items-center justify-center z-50 p-4">
+        <div class="bg-slate-900 p-6 rounded-[32px] border border-slate-800 max-w-md w-full">
+            <div id="modalContent"></div>
+            <button onclick="hideModal()" class="w-full mt-4 bg-orange-600 py-3 rounded-xl text-xs font-black uppercase text-white">ঠিক আছে</button>
+        </div>
+    </div>
+
+    <script>
+        // Firebase Configuration
+        const firebaseConfig = {
+            apiKey: "AIzaSyDQcNfcQOkH6rfr4z_vgdG6yUYJJ0SDqKw",
+            authDomain: "rdsapp-910f3.firebaseapp.com",
+            databaseURL: "https://rdsapp-910f3-default-rtdb.firebaseio.com",
+            projectId: "rdsapp-910f3",
+            storageBucket: "rdsapp-910f3.firebasestorage.app",
+            messagingSenderId: "193789962907",
+            appId: "1:193789962907:web:60dae855eed6d454bef43e"
+        };
+
+        // Initialize Firebase
+        firebase.initializeApp(firebaseConfig);
+        const database = firebase.database();
+
+        // Application State
+        let state = {
+            currentUser: JSON.parse(localStorage.getItem('ff_user') || 'null'),
+            users: [],
+            tournaments: [],
+            payments: [],
+            settings: {
+                adminBkash: '017XXXXXXXX',
+                adminNagad: '018XXXXXXXX',
+                marqueeNotice: 'লোড হচ্ছে...',
+                minDeposit: 100,
+                minWithdraw: 200
+            },
+            messages: []
+        };
+
+        // Helper Functions
+        function formatTime(ts) {
+            return new Date(ts).toLocaleString('bn-BD', {
+                day: 'numeric',
+                month: 'short',
+                hour: '2-digit',
+                minute: '2-digit',
+                hour12: true
+            });
+        }
+
+        function getStatus(startTime) {
+            const now = Date.now();
+            const tenMinBefore = startTime - (10 * 60 * 1000);
+            const matchEndTime = startTime + (45 * 60 * 1000);
+            if (now < tenMinBefore) return { label: 'Upcoming', color: 'text-blue-400', isLive: false };
+            if (now >= tenMinBefore && now < matchEndTime) return { label: 'Live', color: 'text-red-500 animate-pulse', isLive: true };
+            return { label: 'Completed', color: 'text-slate-500', isLive: false };
+        }
+
+        function showModal(content) {
+            document.getElementById('modalContent').innerHTML = content;
+            document.getElementById('modal').classList.remove('hidden');
+            document.getElementById('modal').classList.add('flex');
+        }
+
+        function hideModal() {
+            document.getElementById('modal').classList.add('hidden');
+            document.getElementById('modal').classList.remove('flex');
+        }
+
+        function showAlert(msg) {
+            showModal(`<p class="text-center text-sm font-black text-white">${msg}</p>`);
+        }
+
+        function showPage(pageName) {
+            document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+            document.getElementById(pageName).classList.add('active');
+            renderPage(pageName);
+        }
+
+        function renderHeader() {
+            const user = state.currentUser;
+            const headerHTML = `
+                <header class="bg-slate-900/80 backdrop-blur-md p-4 border-b border-slate-800 flex justify-between items-center sticky top-0 z-50">
+                    <div onclick="showPage('home')" class="flex items-center gap-2 cursor-pointer active:scale-95 transition-transform">
+                        <div class="bg-orange-600 w-9 h-9 rounded-xl flex items-center justify-center font-black text-white shadow-lg">FF</div>
+                        <span class="font-black text-lg tracking-tighter text-white uppercase">PRO ARENA</span>
+                    </div>
+                    ${user ? `
+                        <div class="flex items-center gap-3">
+                            <div class="text-right">
+                                <p class="text-[9px] text-slate-500 font-black uppercase">ব্যালেন্স</p>
+                                <p class="text-xs font-black text-orange-500">৳${Number(user.balance).toFixed(0)}</p>
+                            </div>
+                            <div onclick="showPage('profile')" class="w-10 h-10 rounded-full bg-slate-800 border-2 border-slate-700 flex items-center justify-center cursor-pointer shadow-inner">👤</div>
+                        </div>
+                    ` : `
+                        <button onclick="showPage('login')" class="bg-orange-600 px-6 py-2 rounded-xl text-xs font-black text-white shadow-xl">লগইন</button>
+                    `}
+                </header>
+            `;
+            document.getElementById('header').innerHTML = headerHTML;
+            
+            // Show/hide admin nav
+            document.getElementById('adminNav').style.display = user?.role === 'ADMIN' ? 'flex' : 'none';
+        }
+
+        function renderMarquee() {
+            const notice = state.settings.marqueeNotice;
+            document.getElementById('marquee').innerHTML = `
+                <div class="bg-orange-600/10 py-1.5 border-b border-orange-500/10 overflow-hidden">
+                    <div class="animate-marquee whitespace-nowrap text-[10px] font-bold text-orange-500 uppercase tracking-[0.2em]">
+                        ${notice} • ${notice} • ${notice}
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderPage(pageName) {
+            switch(pageName) {
+                case 'home': renderHome(); break;
+                case 'wallet': renderWallet(); break;
+                case 'profile': renderProfile(); break;
+                case 'login': renderLogin(); break;
+                case 'admin': renderAdmin(); break;
+                case 'contact': renderContact(); break;
+            }
+        }
+
+        function renderHome() {
+            const tournaments = state.tournaments.slice().sort((a, b) => b.startTime - a.startTime);
+            const tournamentsHTML = tournaments.map(t => {
+                const status = getStatus(t.startTime);
+                return `
+                    <div onclick="showMatchDetails('${t.id}')" class="bg-slate-900/50 border border-slate-800 p-6 rounded-[32px] hover:border-orange-500/50 transition-all cursor-pointer shadow-xl group">
+                        <div class="flex justify-between items-center mb-4">
+                            <span class="text-[9px] font-black uppercase tracking-widest ${status.color}">${status.label}</span>
+                            <span class="text-[9px] text-slate-500 font-bold uppercase tracking-widest bg-slate-950 px-3 py-1 rounded-full">${formatTime(t.startTime)}</span>
+                        </div>
+                        <h4 class="font-black text-lg text-slate-100 uppercase group-hover:text-orange-500 transition-colors">${t.title}</h4>
+                        <div class="grid grid-cols-3 gap-3 mt-6">
+                            <div class="bg-slate-950 p-3 rounded-2xl border border-slate-800 text-center shadow-inner">
+                                <p class="text-[7px] text-slate-500 uppercase font-black mb-1">বেস ফি</p>
+                                <p class="text-xs font-black text-orange-500">৳${t.entryFee}</p>
+                            </div>
+                            <div class="bg-slate-950 p-3 rounded-2xl border border-slate-800 text-center shadow-inner">
+                                <p class="text-[7px] text-slate-500 uppercase font-black mb-1">পার কিল</p>
+                                <p class="text-xs font-black text-orange-500">৳${t.perKill}</p>
+                            </div>
+                            <div class="bg-slate-950 p-3 rounded-2xl border border-slate-800 text-center shadow-inner">
+                                <p class="text-[7px] text-slate-500 uppercase font-black mb-1">১ম প্রাইজ</p>
+                                <p class="text-xs font-black text-orange-500">৳${t.prizes?.first}</p>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            document.getElementById('home').innerHTML = `
+                <div class="space-y-6">
+                    <div class="bg-gradient-to-br from-orange-600 to-red-700 p-8 rounded-[40px] shadow-2xl relative overflow-hidden group">
+                        <div class="absolute top-0 right-0 w-32 h-32 bg-white/10 rounded-full -mr-16 -mt-16 blur-2xl"></div>
+                        <h2 class="text-2xl font-black text-white leading-none">সেরা টুর্নামেন্ট <br/> খেলুন প্রতিদিন!</h2>
+                        <p class="text-[10px] text-orange-100 mt-3 font-bold uppercase tracking-widest opacity-80">জয়েন করুন এবং জিতে নিন হাজার টাকা</p>
+                    </div>
+                    <h3 class="font-black text-slate-100 text-sm uppercase tracking-widest flex items-center gap-2">
+                        <span class="w-1 h-4 bg-orange-600 rounded-full"></span> টুর্নামেন্ট সমূহ
+                    </h3>
+                    <div class="grid gap-4">
+                        ${tournamentsHTML || '<p class="text-center py-20 opacity-30 text-xs italic uppercase font-black">কোনো টুর্নামেন্ট নেই</p>'}
+                    </div>
+                </div>
+            `;
+        }
+
+        function showMatchDetails(tournamentId) {
+            const t = state.tournaments.find(x => x.id === tournamentId);
+            if (!t) return showAlert('টুর্নামেন্ট পাওয়া যায়নি!');
+            
+            const status = getStatus(t.startTime);
+            const user = state.currentUser;
+            const isJoined = t.players?.some(p => p.userId === user?.id);
+            
+            let matchContent = '';
+            
+            if (isJoined && status.isLive) {
+                matchContent = `
+                    <div class="bg-green-600/10 border-2 border-green-500/50 p-8 rounded-[32px] text-center space-y-4 mb-6 shadow-xl">
+                        <p class="text-[10px] text-green-500 font-black uppercase tracking-widest">গেম রুম তথ্য</p>
+                        <div class="space-y-2">
+                            <p class="text-white font-black text-2xl tracking-widest">ID: ${t.roomId || 'অপেক্ষা করুন...'}</p>
+                            <p class="text-white font-black text-2xl tracking-widest">PASS: ${t.password || 'অপেক্ষা করুন...'}</p>
+                        </div>
+                    </div>
+                `;
+            } else if (isJoined) {
+                matchContent = `
+                    <div class="bg-blue-600/10 p-6 rounded-[32px] text-center text-blue-400 text-[10px] font-black uppercase border border-blue-500/10 mb-6 shadow-inner">
+                        আপনি সফলভাবে জয়েন করেছেন। ১০ মিনিট আগে এখানে রুম আইডি পাবেন।
+                    </div>
+                `;
+            } else if (status.label !== 'Completed') {
+                matchContent = `
+                    <div class="space-y-6 mb-8">
+                        <div class="space-y-3">
+                            <label class="text-[10px] text-slate-500 font-black uppercase tracking-widest ml-1">কিভাবে খেলতে চান?</label>
+                            <div class="flex gap-2 bg-slate-950 p-1 rounded-2xl border border-slate-800" id="modeSelector">
+                                ${['SOLO', 'DUO', 'SQUAD'].map(mode => `
+                                    <button onclick="setMatchMode('${mode}')" class="flex-1 py-3 text-[10px] font-black rounded-xl transition-all match-mode-btn ${mode === 'SOLO' ? 'bg-orange-600 text-white shadow-lg' : 'text-slate-500'}">${mode}</button>
+                                `).join('')}
+                            </div>
+                        </div>
+                        <div class="space-y-3" id="playerNames">
+                            <div>
+                                <label class="text-[8px] text-slate-600 uppercase font-black ml-1 mb-1 block">খেলোয়াড় ১ গেম নাম</label>
+                                <input type="text" placeholder="নাম লিখুন" class="w-full bg-slate-950 border border-slate-800 p-4 rounded-2xl text-xs font-black text-white outline-none focus:border-orange-500 shadow-inner player-name-input" />
+                            </div>
+                        </div>
+                        <button onclick="joinTournament('${t.id}')" class="w-full bg-orange-600 py-5 rounded-[24px] font-black text-sm uppercase text-white shadow-xl active:scale-95 transition-all" id="joinBtn">জয়েন করুন (৳${t.entryFee})</button>
+                    </div>
+                `;
+            }
+
+            document.getElementById('match').innerHTML = `
+                <div class="space-y-6 pb-10">
+                    <div class="bg-slate-900 border border-slate-800 p-8 rounded-[40px] shadow-2xl">
+                        <div class="flex justify-between items-center mb-6">
+                            <h2 class="font-black text-xl text-white uppercase">${t.title}</h2>
+                            <span class="text-[9px] font-black uppercase tracking-widest ${status.color}">${status.label}</span>
+                        </div>
+                        
+                        <div class="bg-slate-950/50 p-4 rounded-3xl border border-slate-800 text-center mb-6">
+                            <p class="text-[9px] text-slate-500 font-black uppercase tracking-widest mb-1">ম্যাচ শুরু</p>
+                            <p class="text-sm font-black text-orange-400">${formatTime(t.startTime)}</p>
+                        </div>
+
+                        ${matchContent}
+
+                        <div class="grid grid-cols-3 gap-2 pt-4 border-t border-slate-800">
+                            <div class="bg-slate-950 p-3 rounded-2xl border border-slate-800 text-center shadow-inner">
+                                <p class="text-[7px] text-slate-500 uppercase font-black mb-1">১ম পুরস্কার</p>
+                                <p class="text-xs font-black text-orange-500">৳${t.prizes?.first}</p>
+                            </div>
+                            <div class="bg-slate-950 p-3 rounded-2xl border border-slate-800 text-center shadow-inner">
+                                <p class="text-[7px] text-slate-500 uppercase font-black mb-1">২য় পুরস্কার</p>
+                                <p class="text-xs font-black text-orange-500">৳${t.prizes?.second}</p>
+                            </div>
+                            <div class="bg-slate-950 p-3 rounded-2xl border border-slate-800 text-center shadow-inner">
+                                <p class="text-[7px] text-slate-500 uppercase font-black mb-1">৩য় পুরস্কার</p>
+                                <p class="text-xs font-black text-orange-500">৳${t.prizes?.third}</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="bg-slate-900 border border-slate-800 p-8 rounded-[40px] shadow-xl">
+                        <h3 class="text-[10px] font-black uppercase text-slate-500 tracking-widest mb-6 flex justify-between items-center">
+                            জয়েন করা প্লেয়ার (${t.players?.length || 0})
+                        </h3>
+                        <div class="space-y-3">
+                            ${(t.players || []).map(p => `
+                                <div class="bg-slate-950 p-5 rounded-[24px] border border-slate-800 flex justify-between items-center group">
+                                    <div>
+                                        <p class="text-xs font-black text-slate-200 uppercase">${p.names.join(' & ')}</p>
+                                        <p class="text-[8px] text-slate-500 font-bold uppercase mt-1">${p.mode} মুড</p>
+                                    </div>
+                                    <span class="text-[8px] font-black text-green-500 uppercase bg-green-500/10 px-4 py-1.5 rounded-full border border-green-500/10">Joined</span>
+                                </div>
+                            `).join('') || '<p class="text-center text-[10px] opacity-30 italic py-6 uppercase font-black">এখনো কেউ জয়েন করেনি</p>'}
+                        </div>
+                    </div>
+                </div>
+            `;
+
+            document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+            document.getElementById('match').classList.add('active');
+        }
+
+        function setMatchMode(mode) {
+            document.querySelectorAll('.match-mode-btn').forEach(btn => {
+                btn.classList.remove('bg-orange-600', 'text-white', 'shadow-lg');
+                btn.classList.add('text-slate-500');
+            });
+            document.querySelector(`button[onclick="setMatchMode('${mode}')"]`).classList.add('bg-orange-600', 'text-white', 'shadow-lg');
+            
+            const count = mode === 'SOLO' ? 1 : mode === 'DUO' ? 2 : 4;
+            const namesHTML = Array.from({length: count}, (_, i) => `
+                <div>
+                    <label class="text-[8px] text-slate-600 uppercase font-black ml-1 mb-1 block">খেলোয়াড় ${i+1} গেম নাম</label>
+                    <input type="text" placeholder="নাম লিখুন" class="w-full bg-slate-950 border border-slate-800 p-4 rounded-2xl text-xs font-black text-white outline-none focus:border-orange-500 shadow-inner player-name-input" />
+                </div>
+            `).join('');
+            
+            document.getElementById('playerNames').innerHTML = namesHTML;
+            
+            const tournamentId = document.querySelector('button[id="joinBtn"]').getAttribute('onclick').match(/'([^']+)'/)[1];
+            const t = state.tournaments.find(x => x.id === tournamentId);
+            const totalFee = t.entryFee * count;
+            document.getElementById('joinBtn').textContent = `জয়েন করুন (৳${totalFee})`;
+        }
+
+        function joinTournament(tournamentId) {
+            const user = state.currentUser;
+            if (!user) return showPage('login');
+            
+            const t = state.tournaments.find(x => x.id === tournamentId);
+            if (!t) return showAlert('টুর্নামেন্ট পাওয়া যায়নি!');
+            
+            const activeModeBtn = document.querySelector('.match-mode-btn.bg-orange-600');
+            const mode = activeModeBtn ? activeModeBtn.textContent : 'SOLO';
+            const multiplier = mode === 'SOLO' ? 1 : mode === 'DUO' ? 2 : 4;
+            const totalFee = t.entryFee * multiplier;
+            
+            if (Number(user.balance) < totalFee) return showAlert('ব্যালেন্স নেই!');
+            
+            const nameInputs = document.querySelectorAll('.player-name-input');
+            const names = Array.from(nameInputs).map(input => input.value.trim()).filter(name => name);
+            
+            if (names.length !== multiplier) return showAlert('সবার গেম নাম দিন!');
+            
+            const updates = {};
+            const players = t.players || [];
+            updates[`tournaments/${tournamentId}/players/${players.length}`] = {
+                userId: user.id,
+                names: names,
+                mode: mode,
+                fee: totalFee,
+                timestamp: Date.now()
+            };
+            updates[`users/${user.id}/balance`] = Number(user.balance) - totalFee;
+            
+            firebase.database().ref().update(updates)
+                .then(() => showAlert('জয়েন করা সফল হয়েছে!'))
+                .catch(error => showAlert('ত্রুটি হয়েছে: ' + error.message));
+        }
+
+        function renderWallet() {
+            const user = state.currentUser;
+            if (!user) {
+                document.getElementById('wallet').innerHTML = `
+                    <div class="p-20 text-center">
+                        <p class="text-xs font-black uppercase tracking-widest mb-4">লগইন করুন</p>
+                        <button onclick="showPage('login')" class="bg-orange-600 px-8 py-3 rounded-2xl font-black text-xs uppercase text-white">লগইন</button>
+                    </div>
+                `;
+                return;
+            }
+
+            document.getElementById('wallet').innerHTML = `
+                <div class="space-y-6">
+                    <div class="bg-slate-900 p-10 rounded-[40px] border border-slate-800 text-center shadow-2xl">
+                        <p class="text-[10px] text-slate-500 font-black uppercase tracking-widest mb-2">বর্তমান ব্যালেন্স</p>
+                        <h2 class="text-5xl font-black text-orange-500 tracking-tighter">৳${Number(user.balance).toFixed(0)}</h2>
+                    </div>
+                    
+                    <div id="walletTabs" class="flex bg-slate-900 p-1.5 rounded-[24px] border border-slate-800 shadow-xl">
+                        ${['DEPOSIT', 'WITHDRAW', 'HISTORY'].map(tab => `
+                            <button onclick="showWalletTab('${tab}')" class="flex-1 py-4 text-[10px] font-black rounded-2xl transition-all wallet-tab-btn ${tab === 'DEPOSIT' ? 'bg-orange-600 text-white shadow-lg' : 'text-slate-500'}">${tab}</button>
+                        `).join('')}
+                    </div>
+                    
+                    <div id="walletContent"></div>
+                </div>
+            `;
+            
+            showWalletTab('DEPOSIT');
+        }
+
+        function showWalletTab(tab) {
+            document.querySelectorAll('.wallet-tab-btn').forEach(btn => {
+                btn.classList.remove('bg-orange-600', 'text-white', 'shadow-lg');
+                btn.classList.add('text-slate-500');
+            });
+            document.querySelector(`button[onclick="showWalletTab('${tab}')"]`).classList.add('bg-orange-600', 'text-white', 'shadow-lg');
+            
+            const user = state.currentUser;
+            const settings = state.settings;
+            
+            if (tab === 'HISTORY') {
+                const payments = state.payments
+                    .filter(p => p.userId === user.id)
+                    .sort((a, b) => b.timestamp - a.timestamp);
+                
+                const historyHTML = payments.map(p => `
+                    <div class="bg-slate-900 p-5 rounded-[28px] border border-slate-800 flex justify-between items-center shadow-lg">
+                        <div>
+                            <p class="text-[10px] font-black text-white uppercase tracking-widest">${p.type} - ${p.method}</p>
+                            <p class="text-[8px] font-black uppercase mt-2 tracking-widest ${p.status === 'APPROVED' ? 'text-green-500' : p.status === 'REJECTED' ? 'text-red-500' : 'text-yellow-500'}">${p.status}</p>
+                        </div>
+                        <p class="text-lg font-black text-orange-500">৳${p.amount}</p>
+                    </div>
+                `).join('');
+                
+                document.getElementById('walletContent').innerHTML = `
+                    <div class="space-y-3">
+                        ${historyHTML || '<p class="text-center py-10 opacity-30 text-xs italic uppercase font-black">কোনো লেনদেন নেই</p>'}
+                    </div>
+                `;
+            } else {
+                document.getElementById('walletContent').innerHTML = `
+                    <form onsubmit="submitPayment(event, '${tab}')" class="bg-slate-900 p-8 rounded-[40px] border border-slate-800 space-y-6 shadow-2xl">
+                        <div class="flex gap-3">
+                            ${['BKASH', 'NAGAD'].map(method => `
+                                <button type="button" onclick="setPaymentMethod('${method}')" class="flex-1 py-4 text-[10px] font-black rounded-2xl border transition-all payment-method-btn ${method === 'BKASH' ? 'bg-orange-600/10 border-orange-500 text-orange-400' : 'bg-slate-950 border-slate-800 text-slate-500'}">${method}</button>
+                            `).join('')}
+                        </div>
+                        
+                        ${tab === 'DEPOSIT' ? `
+                            <div class="p-6 bg-slate-950 rounded-3xl border border-orange-500/10 text-[10px] font-black text-orange-400 leading-relaxed shadow-inner">
+                                নিচের যেকোনো নাম্বারে সেন্ডমানি করে আবেদন করুন:<br/><br/>
+                                বিকাশ: <span class="text-white text-sm">${settings.adminBkash}</span><br/>
+                                নগদ: <span class="text-white text-sm">${settings.adminNagad}</span>
+                            </div>
+                        ` : ''}
+                        
+                        <div class="space-y-4">
+                            <input type="number" id="paymentAmount" placeholder="টাকার পরিমাণ (৳)" class="w-full bg-slate-950 border border-slate-800 p-5 rounded-2xl text-xs font-black text-white outline-none focus:border-orange-500" required />
+                            <input type="text" id="paymentNumber" placeholder="বিকাশ/নগদ নাম্বার" class="w-full bg-slate-950 border border-slate-800 p-5 rounded-2xl text-xs font-black text-white outline-none focus:border-orange-500" required />
+                            ${tab === 'DEPOSIT' ? '<input type="text" id="paymentTrx" placeholder="ট্রানজেকশন আইডি" class="w-full bg-slate-950 border border-slate-800 p-5 rounded-2xl text-xs font-black text-white outline-none focus:border-orange-500" required />' : ''}
+                        </div>
+                        
+                        <button type="submit" class="w-full bg-orange-600 py-5 rounded-[24px] font-black text-xs uppercase text-white shadow-xl">নিশ্চিত করুন</button>
+                    </form>
+                `;
+                
+                document.querySelector('.payment-method-btn').click();
+            }
+        }
+
+        function setPaymentMethod(method) {
+            document.querySelectorAll('.payment-method-btn').forEach(btn => {
+                btn.classList.remove('bg-orange-600/10', 'border-orange-500', 'text-orange-400');
+                btn.classList.add('bg-slate-950', 'border-slate-800', 'text-slate-500');
+            });
+            document.querySelector(`button[onclick="setPaymentMethod('${method}')"]`).classList.add('bg-orange-600/10', 'border-orange-500', 'text-orange-400');
+        }
+
+        function submitPayment(event, type) {
+            event.preventDefault();
+            
+            const user = state.currentUser;
+            const settings = state.settings;
+            const amount = Number(document.getElementById('paymentAmount').value);
+            const number = document.getElementById('paymentNumber').value;
+            const trx = type === 'DEPOSIT' ? document.getElementById('paymentTrx')?.value : '';
+            const method = document.querySelector('.payment-method-btn.bg-orange-600/10').textContent;
+            
+            if (type === 'DEPOSIT' && amount < settings.minDeposit) {
+                return showAlert(`সর্বনিম্ন ডিপোজিট ৳${settings.minDeposit}`);
+            }
+            if (type === 'WITHDRAW' && amount < settings.minWithdraw) {
+                return showAlert(`সর্বনিম্ন উইথড্র ৳${settings.minWithdraw}`);
+            }
+            if (type === 'WITHDRAW' && amount > user.balance) {
+                return showAlert('পর্যাপ্ত ব্যালেন্স নেই!');
+            }
+            
+            const paymentId = Math.random().toString(36).substr(2, 9);
+            const paymentData = {
+                id: paymentId,
+                userId: user.id,
+                userName: user.name,
+                type: type,
+                method: method,
+                amount: amount,
+                num: number,
+                trx: trx,
+                status: 'PENDING',
+                timestamp: Date.now()
+            };
+            
+            firebase.database().ref('payments/' + paymentId).set(paymentData)
+                .then(() => {
+                    showAlert('আবেদন সফল হয়েছে!');
+                    document.querySelectorAll('input').forEach(input => input.value = '');
+                })
+                .catch(error => showAlert('ত্রুটি হয়েছে: ' + error.message));
+        }
+
+        function renderProfile() {
+            const user = state.currentUser;
+            if (!user) {
+                document.getElementById('profile').innerHTML = `
+                    <div class="text-center p-40">
+                        <button onclick="showPage('login')" class="bg-orange-600 px-8 py-3 rounded-2xl font-black text-xs uppercase text-white">লগইন</button>
+                    </div>
+                `;
+                return;
+            }
+
+            document.getElementById('profile').innerHTML = `
+                <div class="space-y-6 pb-10">
+                    <div class="bg-slate-900 p-12 rounded-[48px] text-center border border-slate-800 shadow-2xl relative overflow-hidden group">
+                        <div class="w-24 h-24 bg-orange-600 rounded-full flex items-center justify-center text-4xl mx-auto mb-6 shadow-xl shadow-orange-600/30 text-white">👤</div>
+                        <h2 class="text-2xl font-black text-slate-100 uppercase tracking-tight">${user.name}</h2>
+                        <p class="text-slate-500 text-[10px] font-black uppercase tracking-[0.3em] mt-2">${user.phone}</p>
+                        <div class="mt-6 p-4 bg-slate-950 rounded-2xl inline-block border border-orange-500/10 shadow-inner">
+                            <p class="text-orange-500 font-black text-2xl tracking-tighter">৳${Number(user.balance).toFixed(0)}</p>
+                        </div>
+                    </div>
+                    
+                    <div class="bg-slate-900 p-8 rounded-[40px] border border-slate-800 space-y-4 shadow-xl">
+                        <input id="profileName" value="${user.name}" class="w-full bg-slate-950 border border-slate-800 p-5 rounded-2xl text-xs font-black text-white outline-none focus:border-orange-500 shadow-inner" placeholder="নাম পরিবর্তন করুন" />
+                        <button onclick="updateProfile()" class="w-full bg-slate-800 py-4 rounded-2xl font-black text-[10px] uppercase text-white">আপডেট প্রোফাইল</button>
+                        <div class="pt-4 border-t border-slate-800 space-y-3">
+                            <button onclick="showPage('contact')" class="w-full bg-orange-600/10 text-orange-500 py-5 rounded-2xl font-black text-[10px] uppercase border border-orange-500/20 active:scale-95 transition-all">অ্যাডমিন সাপোর্ট (চ্যাট)</button>
+                            <button onclick="logout()" class="w-full bg-red-950/20 text-red-500 py-5 rounded-2xl font-black text-[10px] uppercase border border-red-900/20 active:scale-95 transition-all">লগ আউট</button>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function updateProfile() {
+            const newName = document.getElementById('profileName').value;
+            const user = state.currentUser;
+            
+            if (!newName.trim()) return showAlert('নাম দিন!');
+            
+            firebase.database().ref('users/' + user.id).update({ name: newName })
+                .then(() => {
+                    showAlert('আপডেট হয়েছে!');
+                    state.currentUser.name = newName;
+                    localStorage.setItem('ff_user', JSON.stringify(state.currentUser));
+                    renderHeader();
+                })
+                .catch(error => showAlert('ত্রুটি হয়েছে: ' + error.message));
+        }
+
+        function renderLogin() {
+            document.getElementById('login').innerHTML = `
+                <div class="bg-slate-900 p-10 rounded-[48px] border border-slate-800 shadow-2xl mt-10 zoom-in">
+                    <h2 class="font-black text-center mb-10 text-3xl uppercase text-white tracking-tighter" id="loginTitle">লগইন</h2>
+                    <form onsubmit="handleAuth(event)" class="space-y-5">
+                        <div id="nameField" style="display: none;">
+                            <input type="text" id="regName" placeholder="পুরো নাম" class="w-full bg-slate-950 border border-slate-800 p-5 rounded-2xl text-xs font-black text-white shadow-inner outline-none focus:border-orange-500" />
+                        </div>
+                        <input type="text" id="phone" placeholder="ফোন নাম্বার" class="w-full bg-slate-950 border border-slate-800 p-5 rounded-2xl text-xs font-black text-white shadow-inner outline-none focus:border-orange-500" required />
+                        <input type="password" id="password" placeholder="পাসওয়ার্ড" class="w-full bg-slate-950 border border-slate-800 p-5 rounded-2xl text-xs font-black text-white shadow-inner outline-none focus:border-orange-500" required />
+                        <button type="submit" class="w-full bg-orange-600 py-5 rounded-[24px] font-black text-sm text-white uppercase mt-4 shadow-xl active:scale-95 transition-all" id="authBtn">লগইন</button>
+                    </form>
+                    <p onclick="toggleAuthMode()" class="text-center text-[10px] text-slate-600 mt-10 cursor-pointer uppercase font-black tracking-widest underline" id="toggleAuth">নতুন অ্যাকাউন্ট তৈরি করুন</p>
+                </div>
+            `;
+        }
+
+        function toggleAuthMode() {
+            const isReg = document.getElementById('loginTitle').textContent === 'লগইন';
+            document.getElementById('loginTitle').textContent = isReg ? 'অ্যাকাউন্ট তৈরি' : 'লগইন';
+            document.getElementById('nameField').style.display = isReg ? 'block' : 'none';
+            document.getElementById('authBtn').textContent = isReg ? 'রেজিস্ট্রেশন' : 'লগইন';
+            document.getElementById('toggleAuth').textContent = isReg ? 'ইতিমধ্যেই আইডি আছে? লগইন করুন' : 'নতুন অ্যাকাউন্ট তৈরি করুন';
+        }
+
+        function handleAuth(event) {
+            event.preventDefault();
+            
+            const isReg = document.getElementById('loginTitle').textContent === 'অ্যাকাউন্ট তৈরি';
+            const phone = document.getElementById('phone').value;
+            const password = document.getElementById('password').value;
+            
+            if (phone === 'admin' && password === '123456') {
+                const adminUser = { id: 'admin-master', name: 'অ্যাডমিন', phone: '01700000000', balance: 99999, role: 'ADMIN' };
+                localStorage.setItem('ff_user', JSON.stringify(adminUser));
+                state.currentUser = adminUser;
+                renderHeader();
+                showPage('home');
+                showAlert('অ্যাডমিন হিসাবে লগইন সফল!');
+                return;
+            }
+            
+            if (isReg) {
+                const name = document.getElementById('regName').value;
+                if (!name.trim()) return showAlert('নাম দিন!');
+                
+                const existingUser = state.users.find(u => u.phone === phone);
+                if (existingUser) return showAlert('এই নাম্বারে আইডি আছে!');
+                
+                const id = Math.random().toString(36).substr(2, 6);
+                const newUser = { id, name, phone, password, balance: 0, role: 'PLAYER' };
+                
+                firebase.database().ref('users/' + id).set(newUser)
+                    .then(() => {
+                        localStorage.setItem('ff_user', JSON.stringify(newUser));
+                        state.currentUser = newUser;
+                        renderHeader();
+                        showPage('home');
+                        showAlert('রেজিস্ট্রেশন সফল!');
+                    })
+                    .catch(error => showAlert('ত্রুটি হয়েছে: ' + error.message));
+            } else {
+                const user = state.users.find(u => u.phone === phone && u.password === password);
+                if (user) {
+                    localStorage.setItem('ff_user', JSON.stringify(user));
+                    state.currentUser = user;
+                    renderHeader();
+                    showPage('home');
+                    showAlert('লগইন সফল!');
+                } else {
+                    showAlert('ভুল আইডি বা পাসওয়ার্ড!');
+                }
+            }
+        }
+
+        function renderAdmin() {
+            const user = state.currentUser;
+            if (!user || user.role !== 'ADMIN') {
+                document.getElementById('admin').innerHTML = `
+                    <div class="p-40 text-center">
+                        <p class="text-xs font-black uppercase tracking-widest mb-4">অ্যাডমিন এক্সেস নেই</p>
+                        <button onclick="showPage('login')" class="bg-orange-600 px-8 py-3 rounded-2xl font-black text-xs uppercase text-white">লগইন</button>
+                    </div>
+                `;
+                return;
+            }
+
+            document.getElementById('admin').innerHTML = `
+                <div class="space-y-6">
+                    <div class="flex gap-2 overflow-x-auto pb-4 scrollbar-hide" id="adminTabs">
+                        ${['PAYMENTS', 'MATCHES', 'USERS', 'SUPPORT', 'SETTINGS'].map(tab => `
+                            <button onclick="showAdminTab('${tab}')" class="px-5 py-3 rounded-2xl text-[9px] font-black uppercase border whitespace-nowrap transition-all admin-tab-btn ${tab === 'PAYMENTS' ? 'bg-orange-600 text-white border-orange-500 shadow-lg' : 'bg-slate-900 text-slate-500 border-slate-800'}">${tab}</button>
+                        `).join('')}
+                    </div>
+                    
+                    <div id="adminContent"></div>
+                </div>
+            `;
+            
+            showAdminTab('PAYMENTS');
+        }
+
+        function showAdminTab(tab) {
+            document.querySelectorAll('.admin-tab-btn').forEach(btn => {
+                btn.classList.remove('bg-orange-600', 'text-white', 'border-orange-500', 'shadow-lg');
+                btn.classList.add('bg-slate-900', 'text-slate-500', 'border-slate-800');
+            });
+            document.querySelector(`button[onclick="showAdminTab('${tab}')"]`).classList.add('bg-orange-600', 'text-white', 'border-orange-500', 'shadow-lg');
+            
+            switch(tab) {
+                case 'PAYMENTS': renderAdminPayments(); break;
+                case 'MATCHES': renderAdminMatches(); break;
+                case 'USERS': renderAdminUsers(); break;
+                case 'SUPPORT': renderAdminSupport(); break;
+                case 'SETTINGS': renderAdminSettings(); break;
+            }
+        }
+
+        function renderAdminPayments() {
+            const pendingPayments = state.payments.filter(p => p.status === 'PENDING');
+            
+            const paymentsHTML = pendingPayments.map(p => `
+                <div class="bg-slate-900 p-6 rounded-[32px] border border-slate-800 space-y-4 shadow-xl">
+                    <div class="flex justify-between items-center">
+                        <span class="text-sm font-black text-white uppercase">${p.userName}</span>
+                        <span class="bg-orange-600 text-white px-4 py-1.5 rounded-full text-[10px] font-black">৳${p.amount}</span>
+                    </div>
+                    <p class="text-[9px] text-slate-500 font-bold uppercase tracking-widest">${p.type} | ${p.method} | ${p.num}</p>
+                    <div class="flex gap-3 pt-2">
+                        <button onclick="processPayment('${p.id}', 'APPROVED')" class="flex-1 bg-green-600 py-3 rounded-xl text-[10px] font-black uppercase text-white shadow-lg">Approve</button>
+                        <button onclick="processPayment('${p.id}', 'REJECTED')" class="flex-1 bg-red-600 py-3 rounded-xl text-[10px] font-black uppercase text-white shadow-lg">Reject</button>
+                    </div>
+                </div>
+            `).join('');
+            
+            document.getElementById('adminContent').innerHTML = `
+                <div class="space-y-4">
+                    ${paymentsHTML || '<p class="text-center py-20 opacity-30 text-xs italic uppercase font-black">কোনো পেন্ডিং নেই</p>'}
+                </div>
+            `;
+        }
+
+        function processPayment(paymentId, status) {
+            const payment = state.payments.find(p => p.id === paymentId);
+            if (!payment) return;
+            
+            const user = state.users.find(u => u.id === payment.userId);
+            const updates = {};
+            updates[`payments/${paymentId}/status`] = status;
+            
+            if (status === 'APPROVED' && user) {
+                const amount = Number(payment.amount);
+                if (payment.type === 'DEPOSIT') {
+                    updates[`users/${user.id}/balance`] = Number(user.balance) + amount;
+                } else {
+                    updates[`users/${user.id}/balance`] = Number(user.balance) - amount;
+                }
+            }
+            
+            firebase.database().ref().update(updates)
+                .then(() => showAlert('প্রক্রিয়া সম্পন্ন হয়েছে!'))
+                .catch(error => showAlert('ত্রুটি হয়েছে: ' + error.message));
+        }
+
+        function renderAdminMatches() {
+            const newTournament = { title: '', entryFee: 30, perKill: 10, startTime: Date.now() + 3600000, prizes: { first: 300, second: 150, third: 50 }, roomId: '', password: '' };
+            
+            document.getElementById('adminContent').innerHTML = `
+                <div class="space-y-4">
+                    <div class="bg-slate-900 p-8 rounded-[40px] border border-orange-500/50 space-y-4 shadow-2xl">
+                        <h4 class="font-black text-[10px] text-orange-500 uppercase tracking-widest mb-4">ম্যাচ কন্ট্রোল</h4>
+                        <input id="matchTitle" placeholder="টাইটেল" class="w-full bg-slate-950 p-4 rounded-xl text-xs font-black border border-slate-800 text-white outline-none" />
+                        
+                        <div class="grid grid-cols-3 gap-2">
+                            <div class="space-y-1">
+                                <label class="text-[8px] text-slate-500 font-black ml-1">১ম প্রাইজ</label>
+                                <input type="number" id="firstPrize" value="300" class="bg-slate-950 p-3 rounded-xl text-[10px] font-black border border-slate-800 text-white" />
+                            </div>
+                            <div class="space-y-1">
+                                <label class="text-[8px] text-slate-500 font-black ml-1">২য় প্রাইজ</label>
+                                <input type="number" id="secondPrize" value="150" class="bg-slate-950 p-3 rounded-xl text-[10px] font-black border border-slate-800 text-white" />
+                            </div>
+                            <div class="space-y-1">
+                                <label class="text-[8px] text-slate-500 font-black ml-1">৩য় প্রাইজ</label>
+                                <input type="number" id="thirdPrize" value="50" class="bg-slate-950 p-3 rounded-xl text-[10px] font-black border border-slate-800 text-white" />
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-3">
+                            <input type="number" id="entryFee" placeholder="বেস এন্ট্রি ফি (৳)" value="30" class="bg-slate-950 p-4 rounded-xl text-xs font-black border border-slate-800 text-white outline-none" />
+                            <input type="number" id="perKill" placeholder="পার কিল (৳)" value="10" class="bg-slate-950 p-4 rounded-xl text-xs font-black border border-slate-800 text-white outline-none" />
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-3">
+                            <input type="datetime-local" id="startTime" class="bg-slate-950 p-4 rounded-xl text-[10px] font-black border border-slate-800 text-white outline-none" />
+                            <input id="roomId" placeholder="রুম আইডি" class="bg-slate-950 p-4 rounded-xl text-[10px] font-black border border-slate-800 text-white" />
+                        </div>
+                        <input id="password" placeholder="পাসওয়ার্ড" class="w-full bg-slate-950 p-4 rounded-xl text-[10px] font-black border border-slate-800 text-white" />
+                        
+                        <button onclick="saveTournament()" class="w-full bg-orange-600 py-4 rounded-2xl font-black text-[10px] uppercase text-white shadow-xl">ম্যাচ সেভ করুন</button>
+                    </div>
+                    
+                    <div class="grid gap-3">
+                        ${state.tournaments.map(t => `
+                            <div class="bg-slate-900 p-5 rounded-[24px] border border-slate-800 flex justify-between items-center shadow-lg">
+                                <span class="text-xs font-black uppercase text-slate-100">${t.title}</span>
+                                <div class="flex gap-2">
+                                    <button onclick="editTournament('${t.id}')" class="text-blue-500 font-black text-[9px] uppercase active:scale-90">এডিট</button>
+                                    <button onclick="deleteTournament('${t.id}')" class="text-red-500 font-black text-[9px] uppercase active:scale-90">মুছুন</button>
+                                </div>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+            `;
+            
+            // Set default datetime to 1 hour from now
+            const now = new Date();
+            now.setHours(now.getHours() + 1);
+            document.getElementById('startTime').value = now.toISOString().slice(0, 16);
+        }
+
+        function saveTournament() {
+            const title = document.getElementById('matchTitle').value;
+            if (!title.trim()) return showAlert('টাইটেল দিন!');
+            
+            const entryFee = Number(document.getElementById('entryFee').value);
+            const perKill = Number(document.getElementById('perKill').value);
+            const startTime = new Date(document.getElementById('startTime').value).getTime();
+            const roomId = document.getElementById('roomId').value;
+            const password = document.getElementById('password').value;
+            const prizes = {
+                first: Number(document.getElementById('firstPrize').value),
+                second: Number(document.getElementById('secondPrize').value),
+                third: Number(document.getElementById('thirdPrize').value)
+            };
+            
+            const tournamentId = Math.random().toString(36).substr(2, 6);
+            const tournamentData = {
+                id: tournamentId,
+                title,
+                entryFee,
+                perKill,
+                startTime,
+                prizes,
+                roomId,
+                password,
+                players: []
+            };
+            
+            firebase.database().ref('tournaments/' + tournamentId).set(tournamentData)
+                .then(() => {
+                    showAlert('ম্যাচ তথ্য সেভ হয়েছে!');
+                    // Reset form
+                    document.getElementById('matchTitle').value = '';
+                    document.getElementById('entryFee').value = '30';
+                    document.getElementById('perKill').value = '10';
+                    document.getElementById('firstPrize').value = '300';
+                    document.getElementById('secondPrize').value = '150';
+                    document.getElementById('thirdPrize').value = '50';
+                    document.getElementById('roomId').value = '';
+                    document.getElementById('password').value = '';
+                    
+                    const now = new Date();
+                    now.setHours(now.getHours() + 1);
+                    document.getElementById('startTime').value = now.toISOString().slice(0, 16);
+                })
+                .catch(error => showAlert('ত্রুটি হয়েছে: ' + error.message));
+        }
+
+        function editTournament(tournamentId) {
+            const t = state.tournaments.find(x => x.id === tournamentId);
+            if (!t) return;
+            
+            document.getElementById('matchTitle').value = t.title;
+            document.getElementById('entryFee').value = t.entryFee;
+            document.getElementById('perKill').value = t.perKill;
+            document.getElementById('firstPrize').value = t.prizes?.first || 300;
+            document.getElementById('secondPrize').value = t.prizes?.second || 150;
+            document.getElementById('thirdPrize').value = t.prizes?.third || 50;
+            document.getElementById('roomId').value = t.roomId || '';
+            document.getElementById('password').value = t.password || '';
+            
+            const startDate = new Date(t.startTime);
+            document.getElementById('startTime').value = startDate.toISOString().slice(0, 16);
+            
+            showAlert('এডিট করার জন্য ফর্ম পূরণ করা হয়েছে। পরিবর্তন করে আবার সেভ করুন।');
+        }
+
+        function deleteTournament(tournamentId) {
+            if (confirm('আপনি কি নিশ্চিত? ম্যাচ ডিলিট হবে!')) {
+                firebase.database().ref('tournaments/' + tournamentId).remove()
+                    .then(() => showAlert('ম্যাচ ডিলিট হয়েছে!'))
+                    .catch(error => showAlert('ত্রুটি হয়েছে: ' + error.message));
+            }
+        }
+
+        function renderAdminUsers() {
+            const usersHTML = state.users.map(u => `
+                <div class="bg-slate-900 p-6 rounded-[32px] border border-slate-800 flex justify-between items-center shadow-lg">
+                    <div>
+                        <p class="font-black text-xs text-white uppercase">${u.name}</p>
+                        <p class="text-[9px] text-slate-500 font-bold uppercase mt-1 tracking-widest">${u.phone} | <span class="text-orange-500 font-black">৳${Number(u.balance).toFixed(0)}</span></p>
+                    </div>
+                    <button onclick="editUserBalance('${u.id}', '${u.name}')" class="bg-orange-600 text-white px-5 py-2.5 rounded-xl text-[9px] font-black border border-orange-500/20 uppercase active:scale-90 shadow-lg">ব্যালেন্স এডিট</button>
+                </div>
+            `).join('');
+            
+            document.getElementById('adminContent').innerHTML = `
+                <div class="space-y-3">
+                    ${usersHTML}
+                </div>
+            `;
+        }
+
+        function editUserBalance(userId, userName) {
+            const user = state.users.find(u => u.id === userId);
+            const newBalance = prompt(`${userName}-এর নতুন ব্যালেন্স দিন (৳):`, user.balance);
+            
+            if (newBalance !== null && !isNaN(newBalance)) {
+                firebase.database().ref('users/' + userId).update({ balance: Number(newBalance) })
+                    .then(() => showAlert('সফল হয়েছে!'))
+                    .catch(error => showAlert('ত্রুটি হয়েছে: ' + error.message));
+            }
+        }
+
+        function renderAdminSupport() {
+            document.getElementById('adminContent').innerHTML = `
+                <div class="space-y-4">
+                    <div class="grid gap-2" id="supportUsers"></div>
+                    <div id="supportChat" class="hidden"></div>
+                </div>
+            `;
+            
+            renderSupportUsers();
+        }
+
+        function renderSupportUsers() {
+            const uniqueUserIds = new Set();
+            state.messages.forEach(m => {
+                if (m.senderId !== 'admin-master') {
+                    uniqueUserIds.add(m.senderId);
+                } else if (m.receiverId !== 'admin-master') {
+                    uniqueUserIds.add(m.receiverId);
+                }
+            });
+            
+            const usersHTML = Array.from(uniqueUserIds).map(uid => {
+                const u = state.users.find(x => x.id === uid);
+                if (!u || u.id === 'admin-master') return '';
+                return `
+                    <div onclick="openSupportChat('${u.id}')" class="bg-slate-900 p-5 rounded-[24px] text-[11px] font-black cursor-pointer border border-slate-800 hover:border-orange-500 transition-all flex justify-between items-center group">
+                        <span class="uppercase">${u.name} (${u.phone})</span>
+                        <span class="text-orange-500 opacity-0 group-hover:opacity-100 transition-opacity">➔</span>
+                    </div>
+                `;
+            }).join('');
+            
+            document.getElementById('supportUsers').innerHTML = usersHTML || '<p class="text-center py-10 opacity-30 text-xs italic uppercase font-black">কোনো চ্যাট নেই</p>';
+        }
+
+        function openSupportChat(userId) {
+            const user = state.users.find(u => u.id === userId);
+            if (!user) return;
+            
+            const messages = state.messages
+                .filter(m => (m.senderId === userId && m.receiverId === 'admin-master') || 
+                           (m.senderId === 'admin-master' && m.receiverId === userId))
+                .sort((a, b) => a.timestamp - b.timestamp);
+            
+            const messagesHTML = messages.map(m => `
+                <div class="flex ${m.senderId === 'admin-master' ? 'justify-end' : 'justify-start'}">
+                    <div class="max-w-[80%] px-5 py-3 rounded-2xl text-[10px] font-bold ${m.senderId === 'admin-master' ? 'bg-orange-600 text-white rounded-tr-none' : 'bg-slate-800 text-slate-300 rounded-tl-none'}">${m.message}</div>
+                </div>
+            `).join('');
+            
+            document.getElementById('supportUsers').classList.add('hidden');
+            document.getElementById('supportChat').classList.remove('hidden');
+            document.getElementById('supportChat').innerHTML = `
+                <div class="bg-slate-900 rounded-[32px] flex flex-col h-[450px] border border-slate-800 overflow-hidden shadow-2xl">
+                    <div class="p-4 bg-slate-950 font-black text-[10px] flex justify-between items-center border-b border-slate-800 uppercase text-orange-500 tracking-widest">
+                        চ্যাট: ${user.name}
+                        <button onclick="closeSupportChat()" class="text-slate-500">✕</button>
+                    </div>
+                    <div class="flex-1 overflow-y-auto p-5 space-y-4 bg-slate-950/20 scrollbar-hide" id="chatMessages">
+                        ${messagesHTML}
+                    </div>
+                    <form onsubmit="sendSupportMessage(event, '${userId}')" class="p-4 bg-slate-950 flex gap-2 border-t border-slate-800">
+                        <input id="supportMessage" placeholder="রিপ্লাই দিন..." class="flex-1 bg-slate-900 p-4 rounded-2xl text-xs font-black border border-slate-800 text-white outline-none focus:border-orange-500" />
+                        <button type="submit" class="bg-orange-600 px-8 rounded-2xl font-black text-[10px] uppercase text-white">পাঠান</button>
+                    </form>
+                </div>
+            `;
+            
+            // Scroll to bottom
+            const chatMessages = document.getElementById('chatMessages');
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+        }
+
+        function closeSupportChat() {
+            document.getElementById('supportUsers').classList.remove('hidden');
+            document.getElementById('supportChat').classList.add('hidden');
+        }
+
+        function sendSupportMessage(event, userId) {
+            event.preventDefault();
+            const messageInput = document.getElementById('supportMessage');
+            const message = messageInput.value.trim();
+            
+            if (!message) return;
+            
+            const messageId = firebase.database().ref().child('messages').push().key;
+            const messageData = {
+                id: messageId,
+                senderId: 'admin-master',
+                receiverId: userId,
+                message: message,
+                timestamp: Date.now()
+            };
+            
+            firebase.database().ref('messages/' + messageId).set(messageData)
+                .then(() => {
+                    messageInput.value = '';
+                    openSupportChat(userId); // Refresh chat
+                })
+                .catch(error => showAlert('ত্রুটি হয়েছে: ' + error.message));
+        }
+
+        function renderAdminSettings() {
+            const settings = state.settings;
+            
+            document.getElementById('adminContent').innerHTML = `
+                <div class="bg-slate-900 p-8 rounded-[40px] border border-slate-800 space-y-6 shadow-2xl">
+                    <h4 class="font-black text-[10px] uppercase text-orange-500 tracking-[0.2em] border-b border-slate-800 pb-4">সেটিংস</h4>
+                    <div class="space-y-5">
+                        <textarea id="marqueeNotice" class="w-full bg-slate-950 p-5 rounded-2xl border border-slate-800 text-xs font-black text-slate-300 outline-none focus:border-orange-500" rows="3">${settings.marqueeNotice}</textarea>
+                        <div class="grid grid-cols-2 gap-4">
+                            <input id="adminBkash" value="${settings.adminBkash}" class="w-full bg-slate-950 p-4 rounded-xl border border-slate-800 text-xs font-black text-white outline-none" placeholder="বিকাশ" />
+                            <input id="adminNagad" value="${settings.adminNagad}" class="w-full bg-slate-950 p-4 rounded-xl border border-slate-800 text-xs font-black text-white outline-none" placeholder="নগদ" />
+                        </div>
+                        <button onclick="saveSettings()" class="w-full bg-orange-600 py-5 rounded-[24px] font-black text-[10px] uppercase text-white shadow-xl">সেভ করুন</button>
+                    </div>
+                </div>
+            `;
+        }
+
+        function saveSettings() {
+            const settings = {
+                marqueeNotice: document.getElementById('marqueeNotice').value,
+                adminBkash: document.getElementById('adminBkash').value,
+                adminNagad: document.getElementById('adminNagad').value,
+                minDeposit: 100,
+                minWithdraw: 200
+            };
+            
+            firebase.database().ref('settings').set(settings)
+                .then(() => {
+                    showAlert('সেভ হয়েছে!');
+                    state.settings = settings;
+                    renderMarquee();
+                })
+                .catch(error => showAlert('ত্রুটি হয়েছে: ' + error.message));
+        }
+
+        function renderContact() {
+            const user = state.currentUser;
+            if (!user) {
+                document.getElementById('contact').innerHTML = `
+                    <div class="p-40 text-center">
+                        <p class="font-black uppercase text-xs opacity-50 mb-4">লগইন করুন।</p>
+                        <button onclick="showPage('login')" class="bg-orange-600 px-8 py-3 rounded-2xl font-black text-xs uppercase text-white">লগইন</button>
+                    </div>
+                `;
+                return;
+            }
+
+            const messages = state.messages
+                .filter(m => (m.senderId === user.id && m.receiverId === 'admin-master') || 
+                           (m.senderId === 'admin-master' && m.receiverId === user.id))
+                .sort((a, b) => a.timestamp - b.timestamp);
+            
+            const messagesHTML = messages.map(m => `
+                <div class="flex ${m.senderId === user.id ? 'justify-end' : 'justify-start'}">
+                    <div class="max-w-[85%] px-5 py-3 rounded-[24px] text-[11px] font-bold ${m.senderId === user.id ? 'bg-orange-600 text-white rounded-tr-none' : 'bg-slate-800 text-slate-300 rounded-tl-none'}">${m.message}</div>
+                </div>
+            `).join('');
+            
+            document.getElementById('contact').innerHTML = `
+                <div class="flex flex-col h-[calc(100vh-250px)] bg-slate-900 rounded-[40px] border border-slate-800 overflow-hidden shadow-2xl">
+                    <div class="p-5 bg-slate-950 font-black text-[10px] uppercase text-orange-500 border-b border-slate-800 tracking-widest">সাপোর্ট চ্যাট</div>
+                    <div class="flex-1 overflow-y-auto p-6 space-y-4 bg-slate-950/20 scrollbar-hide" id="contactMessages">
+                        ${messagesHTML}
+                    </div>
+                    <form onsubmit="sendContactMessage(event)" class="p-4 bg-slate-950 flex gap-3 border-t border-slate-800">
+                        <input id="contactMessage" placeholder="মেসেজ লিখুন..." class="flex-1 bg-slate-900 border border-slate-800 p-4 rounded-2xl text-xs font-black text-white outline-none focus:border-orange-500 shadow-inner" />
+                        <button type="submit" class="bg-orange-600 px-8 rounded-2xl font-black text-[10px] text-white uppercase shadow-lg shadow-orange-600/20 active:scale-95 transition-all">পাঠান</button>
+                    </form>
+                </div>
+            `;
+            
+            // Scroll to bottom
+            const contactMessages = document.getElementById('contactMessages');
+            contactMessages.scrollTop = contactMessages.scrollHeight;
+        }
+
+        function sendContactMessage(event) {
+            event.preventDefault();
+            const user = state.currentUser;
+            const messageInput = document.getElementById('contactMessage');
+            const message = messageInput.value.trim();
+            
+            if (!message) return;
+            
+            const messageId = firebase.database().ref().child('messages').push().key;
+            const messageData = {
+                id: messageId,
+                senderId: user.id,
+                receiverId: 'admin-master',
+                message: message,
+                timestamp: Date.now()
+            };
+            
+            firebase.database().ref('messages/' + messageId).set(messageData)
+                .then(() => {
+                    messageInput.value = '';
+                    renderContact(); // Refresh chat
+                })
+                .catch(error => showAlert('ত্রুটি হয়েছে: ' + error.message));
+        }
+
+        function logout() {
+            localStorage.removeItem('ff_user');
+            state.currentUser = null;
+            renderHeader();
+            showPage('home');
+            showAlert('লগ আউট সফল!');
+        }
+
+        // Initialize Firebase listeners
+        function initFirebaseListeners() {
+            // Listen for database changes
+            firebase.database().ref().on('value', (snapshot) => {
+                const data = snapshot.val();
+                if (data) {
+                    state.users = data.users ? Object.values(data.users) : [];
+                    state.tournaments = data.tournaments ? Object.values(data.tournaments) : [];
+                    state.payments = data.payments ? Object.values(data.payments) : [];
+                    state.settings = data.settings || state.settings;
+                    state.messages = data.messages ? Object.values(data.messages) : [];
+                    
+                    // Update current user from fresh data
+                    if (state.currentUser) {
+                        const updatedUser = state.users.find(u => u.id === state.currentUser.id);
+                        if (updatedUser) {
+                            state.currentUser = updatedUser;
+                            localStorage.setItem('ff_user', JSON.stringify(updatedUser));
+                        }
+                    }
+                    
+                    // Update UI
+                    renderHeader();
+                    renderMarquee();
+                    
+                    // Update current page
+                    const activePage = document.querySelector('.page.active');
+                    if (activePage) {
+                        renderPage(activePage.id);
+                    }
+                }
+            });
+        }
+
+        // Initialize app
+        function initApp() {
+            initFirebaseListeners();
+            renderHeader();
+            renderMarquee();
+            
+            // Show home page by default
+            showPage('home');
+            
+            // Hide loading screen
+            setTimeout(() => {
+                document.getElementById('loading').style.display = 'none';
+            }, 1000);
+        }
+
+        // Start the app when page loads
+        window.addEventListener('DOMContentLoaded', initApp);
+    </script>
+</body>
+</html>
